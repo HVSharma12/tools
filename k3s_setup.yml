@@ -16,9 +16,6 @@
       args:
         executable: /bin/bash
 
-    - name: Reboot the system
-      ansible.builtin.reboot:
-
     - name: Ensure firewalld service is running and enabled
       ansible.builtin.service:
         name: firewalld
