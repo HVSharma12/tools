@@ -1,0 +1,84 @@
+---
+- name: Setup Kiosk Environment
+  hosts: all
+  become: true
+
+  tasks:
+
+    - name: Ensure firewalld is installed
+      ansible.builtin.package:
+        name: firewalld
+        state: present
+
+    - name: Reboot the system
+      ansible.builtin.reboot:
+
+    - name: Ensure firewalld service is running and enabled
+      ansible.builtin.service:
+        name: firewalld
+        state: started
+        enabled: true
+
+    - name: Allow SSH through firewall
+      ansible.builtin.firewalld:
+        service: ssh
+        permanent: true
+        state: enabled
+
+    - name: Allow Kubernetes API port through firewall
+      ansible.builtin.firewalld:
+        port: 6443/tcp
+        permanent: true
+        state: enabled
+
+    - name: Add trusted source to firewall
+      ansible.builtin.firewalld:
+        zone: trusted
+        source: 10.42.0.0/16
+        permanent: true
+        state: enabled
+
+    - name: Reload firewalld to apply changes
+      ansible.builtin.command: firewall-cmd --reload
+
+    - name: Install K3s
+      ansible.builtin.shell: |
+        curl -sfL https://get.k3s.io | sh -
+        curl -sfL https://get.k3s.io | sh -
+
+    - name: Ensure K3s service is running and enabled
+      ansible.builtin.service:
+        name: k3s
+        state: started
+        enabled: true
+
+    - name: Export kubeconfig environment variable
+      ansible.builtin.command: >
+        export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+      ignore_errors: true
+
+    - name: Install Helm
+      ansible.builtin.shell: |
+        curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
+        chmod 700 get_helm.sh
+        ./get_helm.sh
+      ignore_errors: true
+
+    - name: Download Kiosk project archive
+      ansible.builtin.get_url:
+        url: https://github.com/agracey/kiosk/archive/refs/tags/0.1.0.tar.gz
+        dest: /tmp/kiosk.tar.gz
+
+    - name: Remove existing kiosk-main directory from user's home
+      ansible.builtin.file:
+        path: "{{ ansible_env.HOME }}/kiosk-main"
+        state: absent
+
+    - name: Extract the tar archive into user's home
+      ansible.builtin.command: >
+        tar -xf /tmp/kiosk.tar.gz -C "{{ ansible_env.HOME }}"
+
+    - name: Remove existing helm chart
+      ansible.builtin.command: >
+        helm list --namespace default -q | grep '^kiosk' | xargs -n1 helm uninstall --namespace default
+
