@@ -1,14 +1,20 @@
----
 - name: Setup Kiosk Environment
   hosts: all
   become: true
 
   tasks:
 
-    - name: Ensure firewalld is installed
-      ansible.builtin.package:
-        name: firewalld
-        state: present
+    - name: Ensure firewalld is installed (command-based)
+      ansible.builtin.shell: |
+        if ! command -v firewall-cmd >/dev/null 2>&1; then
+          if command -v zypper >/dev/null 2>&1; then zypper -n ref && zypper -n in -y firewalld;
+          elif command -v dnf >/dev/null 2>&1; then dnf -y install firewalld;
+          elif command -v yum >/dev/null 2>&1; then yum -y install firewalld;
+          elif command -v apt-get >/dev/null 2>&1; then apt-get update -y && apt-get install -y firewalld;
+          fi
+        fi
+      args:
+        executable: /bin/bash
 
     - name: Reboot the system
       ansible.builtin.reboot:
@@ -81,4 +87,3 @@
     - name: Remove existing helm chart
       ansible.builtin.command: >
         helm list --namespace default -q | grep '^kiosk' | xargs -n1 helm uninstall --namespace default
-
